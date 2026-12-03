@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1b2a3a">
+  <meta name="description" content="بغداد رنر 3D: لعبة ركض لا تنتهي، تشتغل بدون نت بعد أول فتحة.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <title>بغداد رنر 3D</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="ساحة اللعب"></canvas>
+
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <canvas id="hudFace" width="96" height="96" class="face" aria-hidden="true"></canvas>
+        <div class="hud-score"><span id="hudScore">0</span><small>نقاط</small></div>
+      </div>
+      <div class="hud-right">
+        <div class="chip"><span class="dot coin"></span><span id="hudCoins">0</span></div>
+        <div class="chip"><span class="dot gem"></span><span id="hudGems">0</span></div>
+        <button id="btnPause" class="icon-btn" aria-label="وقف">II</button>
+      </div>
+    </div>
+    <div class="hud-sub">
+      <span id="hudMeters">0 م</span>
+      <span id="hudWorld"></span>
+    </div>
+    <div class="gap" aria-label="مسافة المطارد">
+      <div id="gapFill" class="gap-fill"></div>
+    </div>
+    <div class="powers">
+      <div id="pw-magnet" class="pw hidden" style="--c:#ff4d6d">مغناطيس <span>0</span></div>
+      <div id="pw-jet" class="pw hidden" style="--c:#4dd2ff">طيران <span>0</span></div>
+      <div id="pw-double" class="pw hidden" style="--c:#ffd34d">x2 <span>0</span></div>
+      <div id="pw-shield" class="pw hidden" style="--c:#7cff7c">درع <span>0</span></div>
+      <div id="pw-sneaker" class="pw hidden" style="--c:#ff9f1c">حذاء <span>0</span></div>
+    </div>
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <section id="menu" class="screen">
+    <div class="card-box">
+      <h1>بغداد رنر 3D</h1>
+      <p class="lead">اركض، اقفز، تدحرج، واهرب من الحارس والكلب.</p>
+      <div class="stats">
+        <div><span id="menuBest">0</span><small>أعلى نقاط</small></div>
+        <div><span id="menuCoins">0</span><small>عملات</small></div>
+        <div><span id="menuGems">0</span><small>جواهر</small></div>
+      </div>
+      <button id="btnPlay" class="big">ابدأ</button>
+      <div class="row">
+        <button id="btnShop" class="mid">المتجر</button>
+        <button id="btnMissions" class="mid">المهمات</button>
+      </div>
+      <button id="btnSound" class="ghost">الصوت: شغال</button>
+    </div>
+  </section>
+
+  <section id="tutorial" class="screen hidden">
+    <div class="card-box">
+      <h2>كيف تلعب</h2>
+      <ul class="rules">
+        <li>اسحب يمين أو يسار لتغيير الممر.</li>
+        <li>اسحب فوق أو اضغط الشاشة لتقفز.</li>
+        <li>اسحب تحت حتى تتدحرج تحت الحواجز الطايرة.</li>
+        <li>اجمع العملات والجواهر، والقدرات تعطيك ميزة.</li>
+        <li>إذا وقعت، الحارس والكلب يلحقونك. خلّي المسافة بعيدة.</li>
+      </ul>
+      <button id="btnTutOk" class="big">تمام، يلا</button>
+    </div>
+  </section>
+
+  <section id="pause" class="screen hidden">
+    <div class="card-box">
+      <h2>متوقفة</h2>
+      <button id="btnResume" class="big">كمّل</button>
+      <button id="btnQuit" class="ghost">رجوع للقائمة</button>
+    </div>
+  </section>
+
+  <section id="over" class="screen hidden">
+    <div class="card-box">
+      <h2>انتهت الجولة</h2>
+      <p id="overNew" class="newbest hidden">رقم جديد!</p>
+      <div class="stats">
+        <div><span id="overScore">0</span><small>نقاط</small></div>
+        <div><span id="overBest">0</span><small>أعلى نقاط</small></div>
+        <div><span id="overCoins">0</span><small>عملات بهالجولة</small></div>
+      </div>
+      <button id="btnRevive" class="mid">أكمل المشوار</button>
+      <p id="reviveNote" class="note"></p>
+      <button id="btnAgain" class="big">العب مرة ثانية</button>
+      <button id="btnMenu" class="ghost">القائمة</button>
+    </div>
+  </section>
+
+  <section id="shop" class="screen hidden">
+    <div class="card-box wide">
+      <div class="head">
+        <h2>المتجر</h2>
+        <div class="chip"><span class="dot coin"></span><span id="shopCoins">0</span></div>
+      </div>
+      <div id="shopTabs" class="tabs"></div>
+      <div id="shopList" class="list"></div>
+      <p id="shopMsg" class="note"></p>
+      <button id="btnShopBack" class="ghost">رجوع</button>
+    </div>
+  </section>
+
+  <section id="missions" class="screen hidden">
+    <div class="card-box wide">
+      <h2>مهمات اليوم</h2>
+      <div id="missionList" class="list"></div>
+      <p id="missionBonus" class="note"></p>
+      <button id="btnMissBack" class="ghost">رجوع</button>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
