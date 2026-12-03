@@ -1,5 +1,5 @@
 // Game logic only: no rendering here. The same code runs in the browser and in the bot tests.
-import { TUNE as T, WORLDS, POWER } from './data.js';
+import { TUNE as T, WORLDS, POWER, HIT_GAP_BY_STAGE } from './data.js';
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -43,6 +43,7 @@ const TABLE = [
 ];
 const POWER_KEYS = Object.keys(POWER);
 const BLOCKING_KINDS = new Set(['barrier', 'wall', 'bar', 'train', 'truck']);
+const WALL_KINDS = new Set(['wall', 'train', 'truck']);
 
 export class Sim {
   constructor(seed = 1, mode = 'normal') {
@@ -149,7 +150,7 @@ export class Sim {
     dt = Math.min(dt, 0.05);
     this.t += dt;
 
-    const target = Math.min(T.SPEED_MAX, T.SPEED0 + this.t * T.SPEED_RAMP);
+    const target = Math.min(T.SPEED_MAX, T.SPEED0 + this.t * T.SPEED_RAMP + this.worldInfo().seg * 0.5);
     const f = this.stumble > 0 ? 0.45 : 1;
     this.speed += (target * f - this.speed) * Math.min(1, dt * 3);
     const move = this.speed * dt;
@@ -281,7 +282,8 @@ export class Sim {
       this.events.push({ type: 'caught', kind: o.kind });
       return;
     }
-    this.gap -= this.timers.sneaker > 0 ? T.HIT_GAP * 0.5 : T.HIT_GAP;
+    const stageHit = HIT_GAP_BY_STAGE[Math.min(this.worldInfo().seg, HIT_GAP_BY_STAGE.length - 1)];
+    this.gap -= this.timers.sneaker > 0 ? stageHit * 0.5 : stageHit;
     this.stumble = 1.0;
     this.invuln = 1.2;
     this.rolling = 0;
@@ -328,7 +330,8 @@ export class Sim {
 
   spawnRow() {
     const r = this.rng;
-    const diff = Math.min(1, this.t / 150);
+    // difficulty rises with time or distance, whichever gets there first
+    const diff = Math.min(1, Math.max(this.t / T.DIFF_TIME, this.meters / T.DIFF_METERS));
     const z = T.SPAWN_Z;
     // lanes held by a long vehicle that has only just entered at the spawn point
     const busy = [false, false, false];
@@ -347,6 +350,15 @@ export class Sim {
     if (blockers.length > maxBlocks || kinds.length > lanes.length) {
       type = 'coins';
       kinds = [];
+    }
+    // Trains and trucks move faster than the track, so they can close in on walls from another row.
+    // Keep at most two lanes holding wall-type objects on screen at any time, so a lane is always free.
+    const wallLanes = new Set();
+    for (const o of this.obstacles) if (!o.hit && !o.gone && WALL_KINDS.has(o.kind)) wallLanes.add(o.lane);
+    const newWall = kinds.filter((k) => WALL_KINDS.has(k)).length;
+    if (newWall && wallLanes.size + newWall > 2) {
+      type = 'barrier';
+      kinds = ROWS.barrier;
     }
     const blockedLanes = new Set();
     for (let i = 0; i < kinds.length; i++) {
@@ -377,7 +389,8 @@ export class Sim {
     }
 
     const long = kinds.some((k) => KIND[k].long);
-    this.spacing = Math.max(16, this.speed * 0.75) * (1 + 0.2 * r()) + (long ? 6 : 0);
+    // at least ~0.9 s between rows: a jump lands before the next row arrives
+    this.spacing = Math.max(18, this.speed * 0.9) * (1 + 0.2 * r()) + (long ? 6 : 0);
     this.spawnedBy.rows = (this.spawnedBy.rows || 0) + 1;
     this.rowIndex++;
   }

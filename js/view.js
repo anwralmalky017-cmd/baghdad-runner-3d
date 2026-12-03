@@ -387,6 +387,43 @@ export class View {
       case 'dune':
         add(new THREE.SphereGeometry(3, 12, 8), mat(0xa9793f), 0, 0, 0).scale.set(1, 0.3, 1);
         break;
+      case 'arch': // market gateway with a red banner
+        add(new THREE.BoxGeometry(0.7, 3.4, 0.7), mat(0xc7955f), -1.4, 1.7, 0);
+        add(new THREE.BoxGeometry(0.7, 3.4, 0.7), mat(0xc7955f), 1.4, 1.7, 0);
+        add(new THREE.BoxGeometry(3.5, 0.6, 0.7), mat(0xd9a66b), 0, 3.5, 0);
+        add(new THREE.BoxGeometry(1.2, 0.8, 0.05), mat(0xc23b2e), 0, 2.6, 0.4);
+        break;
+      case 'dhow': // river boat with a sail
+        add(new THREE.BoxGeometry(2.6, 0.6, 1.2), mat(0x8a5a33), 0, 0.3, 0);
+        add(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 5), mat(0x5a3a22), 0, 2.0, 0);
+        add(new THREE.BoxGeometry(0.05, 2.4, 1.6), mat(0xf2efe6), 0, 2.2, 0.5);
+        break;
+      case 'gate': // Babylon-style gate: two tall towers with a lintel
+        add(new THREE.BoxGeometry(1.4, 4.6, 1.4), mat(0x2f6fb0), -2.2, 2.3, 0);
+        add(new THREE.BoxGeometry(1.4, 4.6, 1.4), mat(0x2f6fb0), 2.2, 2.3, 0);
+        add(new THREE.BoxGeometry(5.8, 0.8, 1.4), mat(0xd8a93a), 0, 4.6, 0);
+        break;
+      case 'lion': // stone lion on a plinth
+        add(new THREE.BoxGeometry(1.4, 0.6, 1.4), mat(0xb8a080), 0, 0.3, 0);
+        add(new THREE.BoxGeometry(1.8, 1.0, 0.9), mat(0xd8c09a), 0, 1.1, 0);
+        add(new THREE.SphereGeometry(0.5, 10, 8), mat(0xd8c09a), 0.8, 1.7, 0);
+        break;
+      case 'reed': // reed clump
+        for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.05, 0.08, 3.2 + (i % 2) * 0.6, 5), mat(0x9bb35a), (i - 2) * 0.3, 1.6, (i % 3) * 0.2);
+        break;
+      case 'mudhif': // reed guest house with a curved roof
+        add(new THREE.CylinderGeometry(1.6, 1.6, 4.0, 10, 1, true, 0, Math.PI), mat(0xb9a060), 0, 2.0, 0).rotation.z = Math.PI / 2;
+        add(new THREE.BoxGeometry(3.2, 0.2, 0.2), mat(0x6b4a2a), 0, 0.1, 0);
+        break;
+      case 'buffalo': // water buffalo, dark body and horns
+        add(new THREE.BoxGeometry(1.8, 1.1, 2.6), mat(0x2a2a2a), 0, 0.8, 0);
+        add(new THREE.BoxGeometry(0.8, 0.7, 0.8), mat(0x2a2a2a), 0, 1.2, 1.5);
+        add(new THREE.BoxGeometry(1.2, 0.12, 0.12), mat(0xd8c9a0), 0, 1.6, 1.5);
+        break;
+      case 'star': // desert lantern on a pole
+        add(new THREE.CylinderGeometry(0.06, 0.08, 4.0, 6), mat(0x555555), 0, 2.0, 0);
+        add(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0xffe08a }), 0, 4.3, 0);
+        break;
       default:
         break;
     }
