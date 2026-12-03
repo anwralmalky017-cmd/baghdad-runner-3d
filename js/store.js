@@ -1,6 +1,6 @@
 // Save data. Uses localStorage when it works, otherwise keeps the data in memory for this visit.
 import { mulberry32 } from './game.js';
-import { CHARACTERS, OUTFITS, BOARDS, TRAILS, MISSIONS, MISSION_REWARD, ALL_MISSIONS_BONUS } from './data.js';
+import { CHARACTERS, OUTFITS, BOARDS, TRAILS, MISSIONS, MISSION_REWARD, ALL_MISSIONS_BONUS, ACHIEVEMENTS } from './data.js';
 
 const KEY = 'baghdad-runner-save-v1';
 const mem = {};
@@ -34,6 +34,9 @@ export function defaults() {
     equipped: { character: 'samir', outfit: 'classic', board: 'none', trail: 'none' },
     muted: false, volume: 0.8, music: true, tutorial: false,
     daily: { date: '', picks: [], claimedAll: false },
+    bestByWorld: {}, bestStage: 0,
+    life: { coins: 0, gems: 0, meters: 0, dodges: 0, runs: 0 },
+    achDone: [],
   };
 }
 
@@ -100,6 +103,32 @@ export function buy(state, cat, id) {
   equip(state, cat, id);
   save(state);
   return 'ok';
+}
+
+// ---------- lifetime totals and achievements ----------
+export function addLife(state, add) {
+  for (const k of Object.keys(state.life)) state.life[k] += Math.max(0, Number(add[k] || 0));
+  save(state);
+}
+
+// Current value of the counter an achievement watches.
+export function achValue(state, a) {
+  return a.total === 'stage' ? state.bestStage : (state.life[a.total] || 0);
+}
+
+// Claims every achievement that is now reached. Returns the list that was just claimed.
+export function claimAchievements(state) {
+  const got = [];
+  for (const a of ACHIEVEMENTS) {
+    if (state.achDone.includes(a.id)) continue;
+    if (achValue(state, a) >= a.target) {
+      state.achDone.push(a.id);
+      state.coins += a.reward;
+      got.push(a);
+    }
+  }
+  if (got.length) save(state);
+  return got;
 }
 
 // ---------- daily missions ----------

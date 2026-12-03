@@ -1,5 +1,5 @@
 // Offline support: every game file is cached on the first visit, then served from the cache.
-const CACHE = 'baghdad-runner-v4';
+const CACHE = 'baghdad-runner-v5';
 const FILES = [
   './',
   './index.html',

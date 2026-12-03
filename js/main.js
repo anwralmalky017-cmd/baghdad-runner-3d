@@ -3,7 +3,12 @@ import { Sim } from './game.js';
 import { View, drawFace } from './view.js';
 import { Sound, worldMusic, MENU_MUSIC } from './audio.js';
 import * as S from './store.js';
-import { TUNE as T, POWER, WORLDS, PHRASES } from './data.js';
+import { TUNE as T, POWER, WORLDS, PHRASES, ACHIEVEMENTS } from './data.js';
+
+// Short vibration for hits and milestones. Phones without it just skip this.
+function buzz(pattern) {
+  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* ignore */ }
+}
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -88,15 +93,29 @@ function bank() {
   S.save(state);
 }
 
+// Lifetime totals for this run. Adds only what changed since the last call, so a
+// revive and a second death do not count twice. Returns achievements claimed now.
+let booked = { coins: 0, gems: 0, meters: 0, dodges: 0 };
+function bookRun() {
+  if (!sim) return [];
+  const c = sim.counters;
+  const now = { coins: c.coins, gems: c.gems, meters: Math.floor(sim.meters), dodges: c.dodges };
+  const add = {};
+  for (const k of Object.keys(now)) add[k] = now[k] - booked[k];
+  booked = now;
+  S.addLife(state, add);
+  return S.claimAchievements(state);
+}
+
 function finishRun() {
   if (!sim || finished) return null;
   finished = true;
   bank();
   const c = sim.counters;
-  state.runs += 1;
   state.meters += Math.floor(sim.meters);
   state.best = Math.max(state.best, Math.floor(sim.score));
   S.save(state);
+  bookRun();
   return S.addMissionProgress(state, {
     coins: c.coins, gems: c.gems, meters: Math.floor(sim.meters), jumps: c.jumps,
     rolls: c.rolls, powers: c.powers, dodges: c.dodges, runs: 1,
@@ -114,6 +133,7 @@ function newRun() {
   view.resetWorld();
   sim = new Sim((Math.random() * 0xffffffff) >>> 0);
   banked = { coins: 0, gems: 0 };
+  booked = { coins: 0, gems: 0, meters: 0, dodges: 0 };
   finished = false;
   deathShown = false;
   paused = false;
@@ -121,6 +141,7 @@ function newRun() {
   faceMood = '';
   sound.unlock();
   lastWorld = -1;
+  S.addLife(state, { runs: 1 });
   if (state.tutorial) showToast(PHRASES.start, 900);
   showOverlay(state.tutorial ? null : 'tutorial');
 }
@@ -160,7 +181,16 @@ function showGameOver() {
   bank();
   const isNew = Math.floor(sim.score) > state.best && sim.score > 0;
   state.best = Math.max(state.best, Math.floor(sim.score));
+  const w = sim.worldInfo().w;
+  const score = Math.floor(sim.score);
+  const worldBest = Math.max(state.bestByWorld[w] || 0, score);
+  state.bestByWorld[w] = worldBest;
   S.save(state);
+  const got = bookRun();
+  setText($('overWorld'), `أعلى نقاط بـ${WORLDS[w].name}: ${worldBest}`);
+  $('overAch').textContent = got.length ? `إنجاز جديد: ${got.map((a) => a.text).join('، ')} (+${got.reduce((s, a) => s + a.reward, 0)} دينار)` : '';
+  $('overAch').classList.toggle('hidden', !got.length);
+  if (got.length) buzz([30, 50, 30]);
   const canRevive = !sim.reviveUsed && state.coins >= T.REVIVE_COST;
   setText($('overScore'), Math.floor(sim.score));
   setText($('overBest'), state.best);
@@ -182,6 +212,7 @@ function revive() {
   S.save(state);
   if (sim.revive()) {
     deathShown = false;
+    buzz(30);
     sound.sfx('revive');
     showOverlay(null);
   }
@@ -198,6 +229,7 @@ function handleEvents(events) {
         break;
       case 'power':
         sound.sfx('power');
+        buzz(15);
         showToast(`${POWER[e.pk].name}!`);
         break;
       case 'jump': sound.sfx('jump'); break;
@@ -206,9 +238,9 @@ function handleEvents(events) {
       case 'land': if (e.big) sound.sfx('land'); break;
       case 'launch': sound.sfx('launch'); break;
       case 'lane': sound.sfx('lane'); break;
-      case 'hit': sound.sfx('hit'); showToast(PHRASES.chase, 900); break;
-      case 'shieldbreak': sound.sfx('shield'); break;
-      case 'caught': sound.sfx('caught'); break;
+      case 'hit': sound.sfx('hit'); buzz(25); showToast(PHRASES.chase, 900); break;
+      case 'shieldbreak': sound.sfx('shield'); buzz(20); break;
+      case 'caught': sound.sfx('caught'); buzz([60, 40, 120]); break;
       case 'revive': showToast(PHRASES.revive, 1400); break;
       default: break;
     }
@@ -400,6 +432,30 @@ function renderMissions() {
     card.append(txt, bar, info);
     box.appendChild(card);
   }
+  const head = document.createElement('p');
+  head.className = 'note';
+  head.textContent = 'الإنجازات (تنحسب من مجموعك الكلي)';
+  box.appendChild(head);
+  for (const a of ACHIEVEMENTS) {
+    const done = state.achDone.includes(a.id);
+    const v = Math.min(a.target, S.achValue(state, a));
+    const card = document.createElement('div');
+    card.className = 'card mission';
+    const txt = document.createElement('span');
+    txt.className = 'cname';
+    txt.textContent = a.text;
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const fill = document.createElement('div');
+    fill.className = 'fill';
+    fill.style.width = `${(v / a.target) * 100}%`;
+    bar.appendChild(fill);
+    const info = document.createElement('span');
+    info.className = 'cprice';
+    info.textContent = done ? 'تم' : `${v} / ${a.target}`;
+    card.append(txt, bar, info);
+    box.appendChild(card);
+  }
   setText($('missionBonus'), state.daily.claimedAll ? 'تم استلام مكافأة الكل' : 'إذا خلصت الثلاثة تاخذ مكافأة إضافية');
 }
 
@@ -498,7 +554,13 @@ function frame(now) {
   if (sim) {
     sound.setSpeed(sim.speed);
     const w = sim.worldInfo().w;
-    if (w !== lastWorld) { lastWorld = w; syncMusic(); }
+    if (w !== lastWorld) {
+      const first = lastWorld === -1;
+      lastWorld = w;
+      if (w + 1 > state.bestStage) { state.bestStage = w + 1; S.save(state); }
+      syncMusic();
+      if (!first) { showToast(WORLDS[w].stage, 1600); buzz([40, 60, 40]); }
+    }
     handleEvents(ev);
     if (sim.status === 'dead' && !deathShown) {
       deathShown = true;
