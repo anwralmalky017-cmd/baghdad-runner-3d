@@ -32,7 +32,7 @@ export function defaults() {
     coins: 0, gems: 0, best: 0, runs: 0, meters: 0,
     owned: { characters: ['samir'], outfits: ['classic'], boards: ['none'], trails: ['none'] },
     equipped: { character: 'samir', outfit: 'classic', board: 'none', trail: 'none' },
-    muted: false, tutorial: false,
+    muted: false, volume: 0.8, music: true, tutorial: false,
     daily: { date: '', picks: [], claimedAll: false },
   };
 }

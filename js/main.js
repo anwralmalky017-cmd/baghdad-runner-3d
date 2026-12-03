@@ -1,7 +1,7 @@
 // Game entry: screens, input, the main loop and the HUD. Rules live in game.js, drawing in view.js.
 import { Sim } from './game.js';
 import { View, drawFace } from './view.js';
-import { Sound } from './audio.js';
+import { Sound, worldMusic, MENU_MUSIC } from './audio.js';
 import * as S from './store.js';
 import { TUNE as T, POWER, WORLDS, PHRASES } from './data.js';
 
@@ -11,6 +11,9 @@ const view = new View(canvas);
 const sound = new Sound();
 const state = S.load();
 sound.setMuted(state.muted);
+sound.setVolume(state.volume);
+sound.setMusicOn(state.music);
+let lastWorld = -1;
 
 const menuSim = new Sim(1);
 menuSim.speed = 12;
@@ -53,6 +56,26 @@ function showOverlay(name) {
   }
   const hudOff = name === 'menu' || name === 'shop' || name === 'missions' || name === null && !sim;
   $('hud').classList.toggle('hidden', !!hudOff);
+  syncMusic();
+}
+
+// Decides which music should play now: menu theme, the stage loop, or silence.
+function syncMusic() {
+  if (document.hidden || overlay === 'pause') { sound.pauseMusic(); return; }
+  if (overlay === 'over') return; // the game-over jingle plays on its own
+  if (overlay === 'menu' || overlay === 'shop' || overlay === 'missions') {
+    sound.resumeMusic();
+    sound.play(MENU_MUSIC);
+    return;
+  }
+  if (sim && sim.status === 'running') { // overlay is null or the tutorial
+    const w = sim.worldInfo().w;
+    const W = WORLDS[w];
+    sound.resumeMusic();
+    sound.play(worldMusic(w, W.maqam, W.bpm));
+    return;
+  }
+  sound.pauseMusic();
 }
 
 // ---------- run lifecycle ----------
@@ -97,7 +120,7 @@ function newRun() {
   coinMoodUntil = 0;
   faceMood = '';
   sound.unlock();
-  sound.startMusic();
+  lastWorld = -1;
   if (state.tutorial) showToast(PHRASES.start, 900);
   showOverlay(state.tutorial ? null : 'tutorial');
 }
@@ -107,7 +130,6 @@ function showMenu() {
   sim = null;
   paused = false;
   view.resetWorld();
-  sound.stopMusic();
   refreshMenu();
   showOverlay('menu');
 }
@@ -117,6 +139,8 @@ function refreshMenu() {
   setText($('menuCoins'), state.coins);
   setText($('menuGems'), state.gems);
   $('btnSound').textContent = state.muted ? 'الصوت: مقفل' : 'الصوت: شغال';
+  $('btnMusic').textContent = state.music ? 'الموسيقى: شغالة' : 'الموسيقى: مقفلة';
+  $('volRange').value = String(Math.round(state.volume * 100));
 }
 
 function pauseGame() {
@@ -147,8 +171,8 @@ function showGameOver() {
   $('btnRevive').textContent = `أكمل المشوار مقابل ${T.REVIVE_COST} عملة`;
   $('reviveNote').textContent = canRevive ? '' : (sim.reviveUsed ? 'استخدمت الإكمال مرة وحدة بهذي الجولة' : 'عملاتك ما تكفي للإكمال');
   $('toast').classList.add('hidden');
+  sound.jingle();
   showOverlay('over');
-  sound.stopMusic();
 }
 
 function revive() {
@@ -159,7 +183,6 @@ function revive() {
   if (sim.revive()) {
     deathShown = false;
     sound.sfx('revive');
-    sound.startMusic();
     showOverlay(null);
   }
 }
@@ -411,6 +434,7 @@ document.addEventListener('pointerup', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  sound.unlock();
   const k = e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') act('left');
@@ -424,6 +448,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseGame();
+  syncMusic();
 });
 
 // ---------- buttons ----------
@@ -436,6 +461,17 @@ $('btnSound').addEventListener('click', () => {
   S.save(state);
   refreshMenu();
 });
+$('btnMusic').addEventListener('click', () => {
+  state.music = !state.music;
+  sound.setMusicOn(state.music);
+  S.save(state);
+  refreshMenu();
+});
+$('volRange').addEventListener('input', (e) => {
+  state.volume = Math.min(1, Math.max(0, Number(e.target.value) / 100));
+  sound.setVolume(state.volume);
+});
+$('volRange').addEventListener('change', () => S.save(state));
 $('btnShopBack').addEventListener('click', () => { showMenu(); });
 $('btnMissBack').addEventListener('click', () => { showMenu(); });
 $('btnTutOk').addEventListener('click', () => {
@@ -460,6 +496,9 @@ function frame(now) {
   if (running) sim.update(dt);
   const ev = sim ? sim.drainEvents() : [];
   if (sim) {
+    sound.setSpeed(sim.speed);
+    const w = sim.worldInfo().w;
+    if (w !== lastWorld) { lastWorld = w; syncMusic(); }
     handleEvents(ev);
     if (sim.status === 'dead' && !deathShown) {
       deathShown = true;
