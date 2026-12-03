@@ -3,7 +3,7 @@ import { Sim } from './game.js';
 import { View, drawFace } from './view.js';
 import { Sound } from './audio.js';
 import * as S from './store.js';
-import { TUNE as T, POWER, WORLDS } from './data.js';
+import { TUNE as T, POWER, WORLDS, PHRASES } from './data.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -28,10 +28,22 @@ let ptr = null;
 const powerEls = {};
 const faceCanvas = $('hudFace');
 const faceCtx = faceCanvas.getContext('2d');
+const chaseCanvas = $('chaseCanvas');
+const chaseCtx = chaseCanvas.getContext('2d');
+let runLook = null; // colours of the runner for this run: set in newRun
+let toastT = 0;
 
 function setText(el, v) {
   const s = String(v);
   if (el.textContent !== s) el.textContent = s;
+}
+
+// Short Iraqi words and power names on the toast line. One toast at a time.
+function showToast(text, ms = 1200) {
+  setText($('toast'), text);
+  $('toast').classList.remove('hidden');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => $('toast').classList.add('hidden'), ms);
 }
 
 function showOverlay(name) {
@@ -68,9 +80,14 @@ function finishRun() {
   });
 }
 
+function hex(c) {
+  return '#' + c.toString(16).padStart(6, '0');
+}
+
 function newRun() {
   const { char, outfit, board, trail } = S.equippedItems(state);
   view.setLook(char, outfit, board, trail);
+  runLook = { skin: hex(char.skin), hair: hex(char.hair), shirt: hex(outfit.shirt), pants: hex(outfit.pants), head: outfit.head };
   view.resetWorld();
   sim = new Sim((Math.random() * 0xffffffff) >>> 0);
   banked = { coins: 0, gems: 0 };
@@ -78,8 +95,10 @@ function newRun() {
   deathShown = false;
   paused = false;
   coinMoodUntil = 0;
+  faceMood = '';
   sound.unlock();
   sound.startMusic();
+  if (state.tutorial) showToast(PHRASES.start, 900);
   showOverlay(state.tutorial ? null : 'tutorial');
 }
 
@@ -127,6 +146,7 @@ function showGameOver() {
   $('btnRevive').disabled = !canRevive;
   $('btnRevive').textContent = `أكمل المشوار مقابل ${T.REVIVE_COST} عملة`;
   $('reviveNote').textContent = canRevive ? '' : (sim.reviveUsed ? 'استخدمت الإكمال مرة وحدة بهذي الجولة' : 'عملاتك ما تكفي للإكمال');
+  $('toast').classList.add('hidden');
   showOverlay('over');
   sound.stopMusic();
 }
@@ -149,13 +169,13 @@ function handleEvents(events) {
   for (const e of events) {
     switch (e.type) {
       case 'coin': sound.sfx('coin'); coinMoodUntil = performance.now() + 250; break;
-      case 'gem': sound.sfx('gem'); break;
+      case 'gem':
+        sound.sfx('gem');
+        if (sim && sim.counters.gems % 5 === 0) showToast(PHRASES.gem, 900);
+        break;
       case 'power':
         sound.sfx('power');
-        setText($('toast'), `${POWER[e.pk].name}!`);
-        $('toast').classList.remove('hidden');
-        clearTimeout(handleEvents.t);
-        handleEvents.t = setTimeout(() => $('toast').classList.add('hidden'), 1200);
+        showToast(`${POWER[e.pk].name}!`);
         break;
       case 'jump': sound.sfx('jump'); break;
       case 'roll': sound.sfx('roll'); break;
@@ -163,10 +183,10 @@ function handleEvents(events) {
       case 'land': if (e.big) sound.sfx('land'); break;
       case 'launch': sound.sfx('launch'); break;
       case 'lane': sound.sfx('lane'); break;
-      case 'hit': sound.sfx('hit'); break;
+      case 'hit': sound.sfx('hit'); showToast(PHRASES.chase, 900); break;
       case 'shieldbreak': sound.sfx('shield'); break;
       case 'caught': sound.sfx('caught'); break;
-      case 'revive': break;
+      case 'revive': showToast(PHRASES.revive, 1400); break;
       default: break;
     }
   }
@@ -201,12 +221,81 @@ function updateHud() {
   const mood = faceMoodNow();
   if (mood !== faceMood) {
     faceMood = mood;
-    const { char } = S.equippedItems(state);
-    const skin = '#' + char.skin.toString(16).padStart(6, '0');
-    const hair = '#' + char.hair.toString(16).padStart(6, '0');
-    drawFace(faceCtx, faceCanvas.width, mood, skin, hair);
+    drawFace(faceCtx, faceCanvas.width, mood, runLook.skin, runLook.hair, runLook.head);
   }
+  drawChase();
 }
+
+// ---------- the chaser strip: a guard and his dog behind the runner ----------
+// The gap between them is sim.gap. The closer they are, the closer they come on the strip.
+function drawLegs(g, x, y, swing, color) {
+  g.strokeStyle = color;
+  g.lineWidth = 3;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(x - 2, y - 14); g.lineTo(x - 2 + swing * 5, y);
+  g.moveTo(x + 2, y - 14); g.lineTo(x + 2 - swing * 5, y);
+  g.stroke();
+}
+
+function drawChase() {
+  const g = chaseCtx;
+  const W = chaseCanvas.width, H = chaseCanvas.height;
+  const ground = H - 8;
+  const step = Math.sin(sim.t * 13);
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255, 220, 150, 0.35)';
+  g.fillRect(0, ground, W, 2);
+
+  const frac = Math.max(0, Math.min(1, sim.gap / T.GAP_MAX));
+  const runX = W - 34;
+  const dogX = runX - 22 - frac * (W - 110);
+  const guardX = dogX - 30;
+
+  // guard: blue uniform, red cap, angry brows, a stick in his hand
+  drawLegs(g, guardX, ground, -step, '#16365f');
+  g.fillStyle = '#1d4e8a';
+  g.fillRect(guardX - 6, ground - 30, 12, 17);
+  g.fillStyle = '#e0b08a';
+  g.beginPath(); g.arc(guardX, ground - 36, 6.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#b3261e';
+  g.fillRect(guardX - 7, ground - 43, 14, 4);
+  g.strokeStyle = '#1b1210'; g.lineWidth = 1.6;
+  g.beginPath();
+  g.moveTo(guardX - 4, ground - 39); g.lineTo(guardX - 1, ground - 37);
+  g.moveTo(guardX + 4, ground - 39); g.lineTo(guardX + 1, ground - 37);
+  g.stroke();
+  g.strokeStyle = '#6b4500'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(guardX + 7, ground - 22); g.lineTo(guardX + 14, ground); g.stroke();
+
+  // dog: brown, tongue out, tail up
+  g.fillStyle = '#8b5a2b';
+  g.strokeStyle = '#8b5a2b'; g.lineWidth = 2.4; g.lineCap = 'round';
+  g.beginPath(); g.ellipse(dogX, ground - 9, 10, 6, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(dogX + 9, ground - 15, 5, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(dogX - 9, ground - 11); g.lineTo(dogX - 15, ground - 18); g.stroke();
+  g.beginPath();
+  g.moveTo(dogX - 5, ground - 6); g.lineTo(dogX - 5 + step * 4, ground);
+  g.moveTo(dogX + 4, ground - 6); g.lineTo(dogX + 4 - step * 4, ground);
+  g.stroke();
+  g.fillStyle = '#1b1210';
+  g.beginPath(); g.arc(dogX + 10, ground - 16, 1.2, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#e4506a';
+  g.fillRect(dogX + 12, ground - 11, 3, 3);
+
+  // runner: shirt and head in the chosen look, lifted while in the air
+  const lift = Math.min(3, Math.max(0, sim.y)) * 6;
+  const rg = ground - lift;
+  drawLegs(g, runX, rg, step, runLook.pants);
+  g.fillStyle = runLook.shirt;
+  g.fillRect(runX - 6, rg - 30, 12, 17);
+  g.fillStyle = runLook.skin;
+  g.beginPath(); g.arc(runX, rg - 36, 6.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = runLook.hair;
+  g.beginPath(); g.arc(runX, rg - 37, 6.5, Math.PI, 0); g.fill();
+}
+
+// ---------- shop and missions ----------
 
 // ---------- shop and missions ----------
 const CAT_LABELS = { characters: 'الشخصيات', outfits: 'الملابس', boards: 'الألواح', trails: 'الآثار' };

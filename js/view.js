@@ -12,9 +12,59 @@ const DECOR_GAP = 9;
 
 const col = (c) => new THREE.Color(c);
 
+// Textures are made once and shared.
+let coinTex = null, checkTex = null;
+const numTexCache = new Map();
+function coinTexture() {
+  if (coinTex) return coinTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(46, 40, 8, 64, 64, 64);
+  grd.addColorStop(0, '#fff3b0');
+  grd.addColorStop(0.55, '#ffc83d');
+  grd.addColorStop(1, '#b07d12');
+  g.fillStyle = grd;
+  g.beginPath(); g.arc(64, 64, 63, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#7a5300'; g.lineWidth = 7;
+  g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#7a5200';
+  g.font = 'bold 74px Cairo, Tahoma, Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('د', 64, 70);
+  coinTex = new THREE.CanvasTexture(c);
+  return coinTex;
+}
+function checkTexture() {
+  if (checkTex) return checkTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#b3261e';
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) g.fillRect(i * 16, j * 16, 16, 16);
+  checkTex = new THREE.CanvasTexture(c);
+  return checkTex;
+}
+function numberTexture(num) {
+  if (numTexCache.has(num)) return numTexCache.get(num);
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 96;
+  const g = c.getContext('2d');
+  g.font = 'bold 84px Cairo, Tahoma, Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 10; g.strokeStyle = '#0b2a55';
+  g.strokeText(num, 64, 50);
+  g.fillStyle = '#ffffff';
+  g.fillText(num, 64, 50);
+  const tex = new THREE.CanvasTexture(c);
+  numTexCache.set(num, tex);
+  return tex;
+}
+
 // ---------- face (drawn on a 2D canvas, shown in the HUD portrait) ----------
 // mood: run | jump | roll | hurt | dead | wow
-export function drawFace(ctx, size, mood, skin, hair) {
+export function drawFace(ctx, size, mood, skin, hair, head = 'none') {
   const s = size;
   const cx = s / 2;
   ctx.clearRect(0, 0, s, s);
@@ -26,6 +76,32 @@ export function drawFace(ctx, size, mood, skin, hair) {
   ctx.ellipse(cx, s * 0.34, s * 0.43, s * 0.26, 0, Math.PI, 0);
   ctx.fillStyle = hair;
   ctx.fill();
+
+  // head cloth: shimagh (red and white checks) and aqal (black cord)
+  if (head === 'shimagh' || head === 'aqal') {
+    if (head === 'shimagh') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, s * 0.3, s * 0.44, s * 0.24, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#f4f1ea';
+      ctx.fill();
+      ctx.clip();
+      ctx.strokeStyle = '#b3261e';
+      ctx.lineWidth = s * 0.05;
+      for (let i = -4; i <= 4; i++) {
+        const x = cx + i * s * 0.12;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + s * 0.3, s * 0.6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + s * 0.3, 0); ctx.lineTo(x, s * 0.6); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.ellipse(cx, s * 0.3, s * 0.4, s * 0.08, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = s * 0.06;
+    ctx.stroke();
+  }
 
   const ey = s * 0.5;
   const ex = s * 0.17;
@@ -95,6 +171,15 @@ export class View {
     this.sun.position.set(-6, 12, 8);
     this.scene.add(this.hemi, this.sun);
 
+    // night stars: one Points object, shown only at night
+    const starPos = [];
+    for (let i = 0; i < 180; i++) starPos.push((Math.random() - 0.5) * 220, 16 + Math.random() * 28, -170 + Math.random() * 100);
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.3, fog: false, transparent: true, opacity: 0.9 }));
+    this.stars.visible = false;
+    this.scene.add(this.stars);
+
     this.matGround = new THREE.MeshLambertMaterial({ color: d.ground });
     this.matStripe = new THREE.MeshLambertMaterial({ color: d.stripe });
     this.matSide = new THREE.MeshLambertMaterial({ color: d.side });
@@ -113,13 +198,13 @@ export class View {
 
     // shared geometry for the rest
     this.geo = {
-      coin: new THREE.CylinderGeometry(0.3, 0.3, 0.07, 14),
-      gem: new THREE.OctahedronGeometry(0.3, 0),
+      coin: new THREE.CylinderGeometry(0.3, 0.3, 0.07, 16).rotateX(Math.PI / 2),
+      gem: new THREE.SphereGeometry(0.24, 12, 8).scale(0.8, 1.3, 0.8), // date fruit
       part: new THREE.BoxGeometry(0.16, 0.16, 0.16),
       orb: new THREE.SphereGeometry(0.4, 12, 8),
     };
-    this.matCoin = new THREE.MeshLambertMaterial({ color: 0xffc83d, emissive: 0x6b4a00, emissiveIntensity: 0.4 });
-    this.matGem = new THREE.MeshLambertMaterial({ color: 0x33d6ff, emissive: 0x0b4a66, emissiveIntensity: 0.5 });
+    this.matCoin = new THREE.MeshLambertMaterial({ color: 0xffffff, map: coinTexture(), emissive: 0x6b4a00, emissiveIntensity: 0.4 });
+    this.matGem = new THREE.MeshLambertMaterial({ color: 0x8a4a1f, emissive: 0x2a1000, emissiveIntensity: 0.5 });
     this.coins = new THREE.InstancedMesh(this.geo.coin, this.matCoin, MAX_COINS);
     this.gems = new THREE.InstancedMesh(this.geo.gem, this.matGem, MAX_GEMS);
     this.coins.count = 0;
@@ -215,6 +300,34 @@ export class View {
     armL.add(armBoxL);
     armR.add(armBoxR);
     rig.add(torso, head, legL, legR, armL, armR);
+
+    // long dishdasha over the legs
+    if (outfit.robe) {
+      const robe = box(0.8, 1.75, 0.5, shirt);
+      robe.position.set(0, 1.05, 0);
+      rig.add(robe);
+    }
+    // head cloth: shimagh (checks, with a hanging back piece) and aqal (black cord)
+    if (outfit.head === 'shimagh' || outfit.head === 'aqal') {
+      if (outfit.head === 'shimagh') {
+        const cloth = new THREE.Mesh(new THREE.SphereGeometry(0.335, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ map: checkTexture() }));
+        cloth.position.set(0, 0.1, 0);
+        cloth.scale.set(1.05, 0.62, 1.08);
+        const drape = box(0.64, 0.5, 0.05, new THREE.MeshLambertMaterial({ map: checkTexture() }));
+        drape.position.set(0, -0.1, 0.27);
+        head.add(cloth, drape);
+      }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.035, 6, 20), mat(0x141414));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, 0.22, 0);
+      head.add(ring);
+    }
+    // jersey number on the back of the shirt (the camera sees the back)
+    if (outfit.num) {
+      const numPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.375), new THREE.MeshBasicMaterial({ map: numberTexture(outfit.num), transparent: true }));
+      numPlane.position.set(0, 1.42, 0.218);
+      rig.add(numPlane);
+    }
 
     let boardMesh = null;
     if (board.color) {
@@ -392,21 +505,36 @@ export class View {
         add(new THREE.BoxGeometry(0.7, 3.4, 0.7), mat(0xc7955f), 1.4, 1.7, 0);
         add(new THREE.BoxGeometry(3.5, 0.6, 0.7), mat(0xd9a66b), 0, 3.5, 0);
         add(new THREE.BoxGeometry(1.2, 0.8, 0.05), mat(0xc23b2e), 0, 2.6, 0.4);
+        for (const x of [-1.0, 1.0]) add(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd34d }), x, 3.0, 0.45); // hanging lanterns
         break;
       case 'dhow': // river boat with a sail
         add(new THREE.BoxGeometry(2.6, 0.6, 1.2), mat(0x8a5a33), 0, 0.3, 0);
         add(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 5), mat(0x5a3a22), 0, 2.0, 0);
         add(new THREE.BoxGeometry(0.05, 2.4, 1.6), mat(0xf2efe6), 0, 2.2, 0.5);
         break;
-      case 'gate': // Babylon-style gate: two tall towers with a lintel
+      case 'gate': // Babylon-style gate: blue glazed towers, gold trim, dark doorway
         add(new THREE.BoxGeometry(1.4, 4.6, 1.4), mat(0x2f6fb0), -2.2, 2.3, 0);
         add(new THREE.BoxGeometry(1.4, 4.6, 1.4), mat(0x2f6fb0), 2.2, 2.3, 0);
         add(new THREE.BoxGeometry(5.8, 0.8, 1.4), mat(0xd8a93a), 0, 4.6, 0);
+        add(new THREE.BoxGeometry(5.8, 0.15, 1.5), mat(0xd8a93a), 0, 3.0, 0);
+        add(new THREE.BoxGeometry(1.8, 2.4, 0.3), mat(0x1f4f8a), 0, 1.2, 0.5);
         break;
-      case 'lion': // stone lion on a plinth
+      case 'lion': // stone lion with a mane on a plinth
         add(new THREE.BoxGeometry(1.4, 0.6, 1.4), mat(0xb8a080), 0, 0.3, 0);
         add(new THREE.BoxGeometry(1.8, 1.0, 0.9), mat(0xd8c09a), 0, 1.1, 0);
-        add(new THREE.SphereGeometry(0.5, 10, 8), mat(0xd8c09a), 0.8, 1.7, 0);
+        add(new THREE.SphereGeometry(0.62, 10, 8), mat(0xa9793f), 0.75, 1.75, 0);
+        add(new THREE.SphereGeometry(0.44, 10, 8), mat(0xd8c09a), 0.85, 1.7, 0);
+        add(new THREE.BoxGeometry(0.9, 0.16, 0.16), mat(0xa9793f), -0.9, 1.5, 0).rotation.z = 0.4;
+        break;
+      case 'minaret': // mosque minaret with a gold top
+        add(new THREE.CylinderGeometry(0.45, 0.6, 6.0, 10), mat(0xf2e6c8), 0, 3.0, 0);
+        add(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 10), mat(0xd9c59a), 0, 4.9, 0);
+        add(new THREE.ConeGeometry(0.46, 1.1, 10), mat(0xc9a24a), 0, 6.55, 0);
+        break;
+      case 'boat': // reed boat (mashoof) with a poler
+        add(new THREE.BoxGeometry(2.4, 0.35, 0.9), mat(0x9a7040), 0, 0.2, 0);
+        add(new THREE.BoxGeometry(2.6, 0.1, 1.0), mat(0x6b4a2a), 0, 0.4, 0);
+        add(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 5), mat(0x5a3a22), 0.6, 1.4, 0.2).rotation.z = 0.35;
         break;
       case 'reed': // reed clump
         for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.05, 0.08, 3.2 + (i % 2) * 0.6, 5), mat(0x9bb35a), (i - 2) * 0.3, 1.6, (i % 3) * 0.2);
@@ -458,6 +586,7 @@ export class View {
   // Blend sky, ground, fog and light toward the current world and day or night.
   applyWorld(sim, dt) {
     const { w, night } = sim.worldInfo();
+    this.stars.visible = !!night;
     const key = w + (night ? 'n' : 'd');
     if (!this.palCache[key]) {
       const p = night ? WORLDS[w].night : WORLDS[w].day;
@@ -516,7 +645,7 @@ export class View {
     for (const e of events) {
       switch (e.type) {
         case 'coin': this.burst(px, py + 0.6, pz, 0xffd34d, 3, 0.6, 2); break;
-        case 'gem': this.burst(px, py + 0.6, pz, 0x33d6ff, 8, 1, 3); break;
+        case 'gem': this.burst(px, py + 0.6, pz, 0xb8641f, 8, 1, 3); break;
         case 'power': this.burst(px, py + 0.6, pz, POWER[e.pk].color, 14, 1.2, 4); break;
         case 'jump': this.burst(px, sim.y, pz, 0xe8d6b0, 6, 0.4, 2.5); break;
         case 'land': this.burst(px, sim.y, pz, 0xe8d6b0, e.big ? 12 : 6, 0.4, 3); this.trauma = Math.max(this.trauma, e.big ? 0.35 : 0.12); break;

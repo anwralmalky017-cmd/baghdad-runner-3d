@@ -58,17 +58,25 @@ export const WORLDS = [
   },
   {
     id: 'ahwar', name: 'أهوار الجنوب', stage: 'مرحلة 4: الأهوار', theme: 'marsh', maqam: 'saba', bpm: 124,
-    decor: ['reed', 'mudhif', 'reed', 'buffalo'], forceNight: false,
+    decor: ['reed', 'mudhif', 'boat', 'buffalo'], forceNight: false,
     day:   { sky: 0xbfe3c8, ground: 0x7c8f55, stripe: 0xb9c98a, side: 0x3b6f3a, hemi: 0xeaffdf, hemiG: 0x4f6a3a, hemiI: 0.9, sun: 0xfff2c8, sunI: 0.9 },
     night: { sky: 0x1f3a3a, ground: 0x3d4c36, stripe: 0x6a7a62, side: 0x264a2a, hemi: 0x6fa08a, hemiG: 0x1f2e20, hemiI: 0.55, sun: 0x9fd0c0, sunI: 0.42 },
   },
   {
     id: 'desert', name: 'صحراء النجف', stage: 'مرحلة 5: صحراء النجف', theme: 'desert', maqam: 'bayati', bpm: 132,
-    decor: ['dome', 'dune', 'star', 'dome'], forceNight: true,
+    decor: ['dome', 'minaret', 'dune', 'star'], forceNight: true,
     day:   { sky: 0x2b2448, ground: 0x6b5540, stripe: 0x9a8a78, side: 0xa9793f, hemi: 0x7d86b8, hemiG: 0x2a2233, hemiI: 0.6, sun: 0x9aa6e0, sunI: 0.45 },
     night: { sky: 0x14204a, ground: 0x5e4c3c, stripe: 0x8c7d6e, side: 0x8a6434, hemi: 0x6674aa, hemiG: 0x222030, hemiI: 0.55, sun: 0x8fa0dd, sunI: 0.4 },
   },
 ];
+
+// Short Iraqi-dialect words shown on screen.
+export const PHRASES = {
+  start: 'يلا!',
+  gem: 'عاش!',
+  revive: 'ماشي الحال',
+  chase: 'وكف!',
+};
 
 // Each stage adds a little pressure: a hit costs more distance to the chaser.
 export const HIT_GAP_BY_STAGE = [2.2, 2.5, 2.8, 3.1, 3.4];
@@ -83,7 +91,7 @@ export const CHARACTERS = [
 export const OUTFITS = [
   { id: 'classic', name: 'قميص أزرق', price: 0, shirt: 0x2e7bd6, pants: 0x333a4a, robe: false, head: 'none' },
   { id: 'desert', name: 'دشداشة بيضة وشماغ', price: 120, shirt: 0xf2efe6, pants: 0xf2efe6, robe: true, head: 'shimagh' },
-  { id: 'football', name: 'قميص الكورة', price: 150, shirt: 0x1f5fb8, pants: 0xf4f4f4, robe: false, head: 'none' },
+  { id: 'football', name: 'قميص الكورة', price: 150, shirt: 0x1f5fb8, pants: 0xf4f4f4, robe: false, head: 'none', num: '10' },
   { id: 'green', name: 'دشداشة خضرا', price: 150, shirt: 0x2e9c6a, pants: 0x2e9c6a, robe: true, head: 'aqal' },
   { id: 'red', name: 'أحمر الشهامة', price: 200, shirt: 0xc23b2e, pants: 0x1c1c24, robe: false, head: 'aqal' },
 ];
