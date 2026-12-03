@@ -107,19 +107,28 @@ function bookRun() {
   return S.claimAchievements(state);
 }
 
+// Daily missions get only what changed since the last booking, so a death, a revive, a pause
+// or leaving the run never counts the same coins or metres twice.
+let mBooked = { coins: 0, gems: 0, meters: 0, jumps: 0, rolls: 0, powers: 0, dodges: 0 };
+function bookMissions() {
+  if (!sim) return 0;
+  const c = sim.counters;
+  const now = { coins: c.coins, gems: c.gems, meters: Math.floor(sim.meters), jumps: c.jumps, rolls: c.rolls, powers: c.powers, dodges: c.dodges };
+  const add = {};
+  for (const k of Object.keys(now)) add[k] = now[k] - mBooked[k];
+  mBooked = now;
+  return S.addMissionProgress(state, add);
+}
+
 function finishRun() {
-  if (!sim || finished) return null;
+  if (!sim || finished) return 0;
   finished = true;
   bank();
-  const c = sim.counters;
   state.meters += Math.floor(sim.meters);
   state.best = Math.max(state.best, Math.floor(sim.score));
   S.save(state);
   bookRun();
-  return S.addMissionProgress(state, {
-    coins: c.coins, gems: c.gems, meters: Math.floor(sim.meters), jumps: c.jumps,
-    rolls: c.rolls, powers: c.powers, dodges: c.dodges, runs: 1,
-  });
+  return bookMissions();
 }
 
 function hex(c) {
@@ -134,6 +143,7 @@ function newRun() {
   sim = new Sim((Math.random() * 0xffffffff) >>> 0);
   banked = { coins: 0, gems: 0 };
   booked = { coins: 0, gems: 0, meters: 0, dodges: 0 };
+  mBooked = { coins: 0, gems: 0, meters: 0, jumps: 0, rolls: 0, powers: 0, dodges: 0 };
   finished = false;
   deathShown = false;
   paused = false;
@@ -142,6 +152,7 @@ function newRun() {
   sound.unlock();
   lastWorld = -1;
   S.addLife(state, { runs: 1 });
+  S.addMissionProgress(state, { runs: 1 });
   if (state.tutorial) showToast(PHRASES.start, 900);
   showOverlay(state.tutorial ? null : 'tutorial');
 }
@@ -168,6 +179,8 @@ function pauseGame() {
   if (!sim || sim.status !== 'running' || overlay !== null) return;
   paused = true;
   bank();
+  bookRun();
+  bookMissions();
   showOverlay('pause');
 }
 
@@ -187,10 +200,14 @@ function showGameOver() {
   state.bestByWorld[w] = worldBest;
   S.save(state);
   const got = bookRun();
+  const missionCoins = bookMissions();
   setText($('overWorld'), `أعلى نقاط بـ${WORLDS[w].name}: ${worldBest}`);
-  $('overAch').textContent = got.length ? `إنجاز جديد: ${got.map((a) => a.text).join('، ')} (+${got.reduce((s, a) => s + a.reward, 0)} دينار)` : '';
-  $('overAch').classList.toggle('hidden', !got.length);
-  if (got.length) buzz([30, 50, 30]);
+  const parts = [];
+  if (got.length) parts.push(`إنجاز جديد: ${got.map((a) => a.text).join('، ')} (+${got.reduce((s, a) => s + a.reward, 0)} دينار)`);
+  if (missionCoins) parts.push(`مهمة خلصت: +${missionCoins} دينار`);
+  $('overAch').textContent = parts.join(' - ');
+  $('overAch').classList.toggle('hidden', !parts.length);
+  if (parts.length) buzz([30, 50, 30]);
   const canRevive = !sim.reviveUsed && state.coins >= T.REVIVE_COST;
   setText($('overScore'), Math.floor(sim.score));
   setText($('overBest'), state.best);
@@ -351,8 +368,6 @@ function drawChase() {
 }
 
 // ---------- shop and missions ----------
-
-// ---------- shop and missions ----------
 const CAT_LABELS = { characters: 'الشخصيات', outfits: 'الملابس', boards: 'الألواح', trails: 'الآثار' };
 
 function renderShop() {
@@ -456,6 +471,23 @@ function renderMissions() {
     card.append(txt, bar, info);
     box.appendChild(card);
   }
+  const bestHead = document.createElement('p');
+  bestHead.className = 'note';
+  bestHead.textContent = 'أعلى نقاط بكل مرحلة';
+  box.appendChild(bestHead);
+  WORLDS.forEach((W, i) => {
+    const best = state.bestByWorld[i];
+    const card = document.createElement('div');
+    card.className = 'card mission';
+    const txt = document.createElement('span');
+    txt.className = 'cname';
+    txt.textContent = W.stage;
+    const info = document.createElement('span');
+    info.className = 'cprice';
+    info.textContent = best ? `${best} نقطة` : 'ما لعبتها بعد';
+    card.append(txt, info);
+    box.appendChild(card);
+  });
   setText($('missionBonus'), state.daily.claimedAll ? 'تم استلام مكافأة الكل' : 'إذا خلصت الثلاثة تاخذ مكافأة إضافية');
 }
 
